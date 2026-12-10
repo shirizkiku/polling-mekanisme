@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kamu Pilih Mekanisme Apa? — Hasil Polling</title>
+<style>
+  @font-face{font-family:"Montserrat";font-weight:600;src:url("montserrat-latin-600-normal.woff2") format("woff2")}
+  @font-face{font-family:"Montserrat";font-weight:700;src:url("montserrat-latin-700-normal.woff2") format("woff2")}
+  @font-face{font-family:"Montserrat";font-weight:800;src:url("montserrat-latin-800-normal.woff2") format("woff2")}
+
+  :root{ --ink:#0A0A0A; --teal:#00B2B2; --red:#E8254F; --muted:#555; }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;overflow:hidden;background:#EDEDED}
+  body{font-family:"Montserrat",Arial,sans-serif;color:var(--ink)}
+
+  #wrap{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:center center}
+  #stage{
+    position:relative;width:1920px;height:1080px;overflow:hidden;
+    background:
+      url("bg.jpg") center/cover no-repeat,
+      linear-gradient(118deg, transparent 0 18%, rgba(255,255,255,.75) 24%, transparent 31%),
+      linear-gradient(128deg, transparent 0 46%, rgba(255,255,255,.65) 53%, transparent 60%),
+      linear-gradient(140deg, transparent 0 68%, rgba(255,255,255,.7) 76%, transparent 84%),
+      linear-gradient(60deg, rgba(0,0,0,.05) 0 10%, transparent 30%, rgba(0,0,0,.04) 62%, transparent 80%),
+      radial-gradient(120% 90% at 30% 20%, #FAFAFA 0%, #EFEFEF 55%, #E6E6E6 100%);
+  }
+
+  /* ---------- kiri: judul ---------- */
+  .label{position:absolute;left:204px;top:324px;display:flex;align-items:center;gap:16px;
+    font-weight:700;font-size:31px;color:var(--red);text-transform:uppercase}
+  .label::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--red)}
+  h1{position:absolute;left:204px;top:382px;font-weight:800;font-size:104px;line-height:1;
+    text-transform:uppercase;letter-spacing:0;white-space:nowrap}
+  h1 span{display:block}
+  h1 .l2{display:inline-block;margin:10px 0 6px -10px;padding:6px 12px 8px 10px;
+    color:#fff;background:var(--teal);border-radius:14px}
+
+  /* ---------- kanan: grafik batang ---------- */
+  #chart{position:absolute;left:968px;top:204px;width:756px;height:606px}
+  .baseline{position:absolute;left:968px;top:808px;width:756px;height:0;border-top:3px dashed #111}
+  .col{position:absolute;top:0;width:204px;height:606px;background:#fff;border-radius:14px 14px 0 0;
+    box-shadow:0 0 14px rgba(0,0,0,.12)}
+  .fill{position:absolute;left:0;right:0;bottom:0;height:0;
+    transition:height 1.2s cubic-bezier(.22,.8,.24,1)}
+  .pct{position:absolute;left:0;right:0;text-align:center;font-weight:700;font-size:58px;line-height:1;
+    transition:bottom 1.2s cubic-bezier(.22,.8,.24,1)}
+
+  .opt{position:absolute;top:826px;display:flex;align-items:center;gap:20px;white-space:nowrap;
+    transform:translateX(-50%)}
+  .opt .ico{width:66px;height:66px;flex:none;display:flex;align-items:center;justify-content:center}
+  .opt .ico svg,.opt .ico img{width:66px;height:66px;object-fit:contain}
+  .opt .name{font-weight:600;font-size:47px;letter-spacing:-.5px}
+
+  .note{position:absolute;left:204px;bottom:76px;font-family:Arial,"Liberation Sans",sans-serif;font-size:26px;color:var(--muted)}
+  .status{position:absolute;right:120px;bottom:76px;font-size:20px;color:#aaa;font-family:Arial,sans-serif}
+  .status.err{color:var(--red)}
+
+  #toolbar{position:fixed;right:16px;bottom:16px;display:flex;gap:8px;z-index:10}
+  #toolbar button{border:0;border-radius:10px;padding:12px 18px;font:700 15px/1 Arial,sans-serif;
+    cursor:pointer;background:#0A0A0A;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+  #toolbar button:hover{background:#00B2B2}
+  #toolbar button:disabled{opacity:.6;cursor:wait}
+  body.clean #toolbar{display:none}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <div class="label" id="label">Hasil Polling</div>
+  <h1><span id="judul1">Kamu Pilih</span><span class="l2" id="judul2">Mekanisme</span><span id="judul3">Apa?</span></h1>
+  <div id="chart"></div>
+  <div class="baseline"></div>
+  <div id="labels"></div>
+  <div class="note" id="note">Data per …</div>
+  <div class="status" id="status"></div>
+</div></div>
+<div id="toolbar"><button id="btnPng" type="button">⬇ Download PNG</button></div>
+<script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script>
+
+<script>
+/* =====================================================================
+   PENGATURAN — cukup ubah bagian ini
+   ===================================================================== */
+const CONFIG = {
+  SHEET_ID: "",              // atau lewat URL: ?sheet=ID
+  TAB_PILIHAN: "Pilihan",    // kolom: nama | suara | ikon | warna
+  TAB_INFO: "Info",          // kolom: kunci | nilai   (opsional)
+  REFRESH_DETIK: 20,
+  TAMPILKAN_STATUS: false,
+};
+const DEMO = {
+  pilihan: [
+    { nama: "Voting",      suara: 60, ikon: "voting",     warna: "#00B2B2" },
+    { nama: "Musyawarah",  suara: 40, ikon: "musyawarah", warna: "#E8254F" },
+  ],
+  info: { keterangan: "Data per 11 Desember pukul xxx" },
+};
+/* Ikon bawaan — isi kolom "ikon" dengan nama ini, atau nama file gambar (mis. ikon.png) */
+const ICONS = {
+  voting: `<svg viewBox="0 0 64 64" fill="currentColor"><path d="M27 4.5 39.5 13 30 27H22l-3.2-2.2z" opacity=".9"/><path d="M28.4 7.4l8.4 5.7-7.4 10.9-8.4-5.7z" fill="#fff"/><path d="M7 26l7-4h36l7 4-25 7z"/><path d="M7 28.5l25 7v24L9 54.5a3 3 0 0 1-2-2.8z"/><path d="M57 28.5l-25 7v24l23-5a3 3 0 0 0 2-2.8z" opacity=".82"/><path d="M19 27.5h26" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".9"/></svg>`,
+  musyawarah: `<svg viewBox="0 0 64 64" fill="currentColor"><path d="M23 3c7.7 0 13 4.2 13 9.4S30.7 21.8 23 21.8c-1.6 0-3.1-.2-4.5-.5L13 24.5l1.3-5.2C11.6 17.6 10 15.1 10 12.4 10 7.2 15.3 3 23 3z"/><path d="M42 9.5c6 0 10.5 3.3 10.5 7.6 0 2.2-1.2 4.2-3.2 5.6l1 4-4.4-2.5c-1.2.3-2.5.4-3.9.4-6 0-10.5-3.3-10.5-7.5S36 9.5 42 9.5z" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="17" cy="35" r="5.2"/><circle cx="32" cy="32.5" r="6"/><circle cx="47" cy="35" r="5.2"/><path d="M6 60c0-7 4.8-12.4 11-12.4 2.3 0 4.3.7 6 2-2 2.8-3.1 6.3-3.1 10.4z"/><path d="M58 60c0-7-4.8-12.4-11-12.4-2.3 0-4.3.7-6 2 2 2.8 3.1 6.3 3.1 10.4z"/><path d="M19.5 61c0-8.4 5.5-15 12.5-15s12.5 6.6 12.5 15z"/></svg>`,
+};
+/* ===================================================================== */
+
+const params = new URLSearchParams(location.search);
+const SHEET_ID = params.get("sheet") || CONFIG.SHEET_ID;
+const SHOW_STATUS = params.has("status") || CONFIG.TAMPILKAN_STATUS;
+const FALLBACK_COLORS = ["#00B2B2", "#E8254F", "#F5A623", "#4A6CF7", "#7B61FF"];
+const AREA_L = 968, AREA_W = 756, COL_W = 204, COL_H = 606;
+
+function fit(){
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  document.getElementById("wrap").style.transform = `translate(-50%,-50%) scale(${s})`;
+}
+addEventListener("resize", fit); fit();
+
+function parseCSV(text){
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (q){
+      if (c === '"'){ if (text[i+1] === '"'){ cell += '"'; i++; } else q = false; }
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ","){ row.push(cell); cell = ""; }
+    else if (c === "\n"){ row.push(cell); rows.push(row); row = []; cell = ""; }
+    else if (c !== "\r") cell += c;
+  }
+  if (cell !== "" || row.length){ row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(v => v.trim() !== ""));
+}
+function toObjects(rows){
+  if (!rows.length) return [];
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  return rows.slice(1).map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] || "").trim()])));
+}
+async function fetchTab(tab){
+  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&headers=1`
+            + `&sheet=${encodeURIComponent(tab)}&_=${Date.now()}`;
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const txt = await res.text();
+  if (txt.trim().startsWith("<")) throw new Error("Sheet belum dibagikan publik");
+  return toObjects(parseCSV(txt));
+}
+function percents(values){
+  const total = values.reduce((a, b) => a + b, 0);
+  if (!total) return values.map(() => 0);
+  const raw = values.map(v => v / total * 100);
+  const base = raw.map(Math.floor);
+  let left = 100 - base.reduce((a, b) => a + b, 0);
+  raw.map((v, i) => [v - Math.floor(v), i]).sort((a, b) => b[0] - a[0])
+     .forEach(([, i]) => { if (left > 0){ base[i]++; left--; } });
+  return base;
+}
+const num = v => parseFloat(String(v).replace(/[^\d.,-]/g, "").replace(/[.,](?=\d{3}\b)/g, "").replace(",", ".")) || 0;
+
+/* ---------- render ---------- */
+const chart = document.getElementById("chart"), labels = document.getElementById("labels");
+let sig = "", shown = [];
+
+function iconHTML(ikon){
+  const key = (ikon || "").toLowerCase();
+  if (ICONS[key]) return ICONS[key];
+  if (key) return `<img alt="" src="${ikon.replace(/"/g, "")}">`;
+  return "";
+}
+
+function render(data){
+  const k = data.pilihan.filter(x => x.nama);
+  const pct = percents(k.map(x => num(x.suara)));
+  const n = k.length;
+  // pusat tiap kolom: dua kolom → 1149 & 1557 (sesuai desain); lebih banyak → dibagi rata
+  const step = n > 1 ? Math.min(408, (AREA_W - COL_W) / (n - 1)) : 0;
+  const first = 1353 - step * (n - 1) / 2; // 1353 = titik tengah kedua batang di desain
+
+  const newSig = k.map(x => x.nama + "|" + x.ikon).join("§");
+  if (newSig !== sig){
+    sig = newSig; chart.innerHTML = ""; labels.innerHTML = ""; shown = [];
+    k.forEach(() => {
+      const c = document.createElement("div"); c.className = "col";
+      c.innerHTML = `<div class="fill"></div><div class="pct">0%</div>`; chart.appendChild(c);
+      const o = document.createElement("div"); o.className = "opt";
+      o.innerHTML = `<div class="ico"></div><div class="name"></div>`; labels.appendChild(o);
+    });
+  }
+
+  k.forEach((x, i) => {
+    const color = x.warna || FALLBACK_COLORS[i % FALLBACK_COLORS.length];
+    const cx = first + step * i;
+    const col = chart.children[i], opt = labels.children[i];
+    col.style.left = (cx - AREA_L - COL_W / 2) + "px";
+    opt.style.left = cx + "px";
+    const ico = opt.querySelector(".ico");
+    if (ico.dataset.k !== x.ikon){ ico.dataset.k = x.ikon || ""; ico.innerHTML = iconHTML(x.ikon); }
+    ico.style.color = color;
+    opt.querySelector(".name").textContent = x.nama;
+
+    const fill = col.querySelector(".fill"), label = col.querySelector(".pct");
+    fill.style.background = color;
+    const h = COL_H * pct[i] / 100;
+    const inside = h >= 110; // persen muat di dalam batang?
+    requestAnimationFrame(() => {
+      fill.style.height = h + "px";
+      label.style.color = inside ? "#fff" : color;
+      label.style.bottom = inside ? (h - 18 - 58) + "px" : (h + 16) + "px";
+    });
+    countTo(label, shown[i] ?? 0, pct[i]); shown[i] = pct[i];
+  });
+
+  const info = data.info || {};
+  ["label", "judul1", "judul2", "judul3"].forEach(id => { if (info[id]) document.getElementById(id).textContent = info[id]; });
+  document.getElementById("note").textContent = info.keterangan || autoNote();
+}
+
+function countTo(el, from, to){
+  const t0 = performance.now(), d = 1200;
+  (function step(t){
+    const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = Math.round(from + (to - from) * e) + "%";
+    if (k < 1) requestAnimationFrame(step);
+  })(t0);
+}
+function autoNote(){
+  const d = new Date();
+  const tgl = d.toLocaleDateString("id-ID", { day: "numeric", month: "long", timeZone: "Asia/Jakarta" });
+  const jam = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(".", ":");
+  return `Data per ${tgl} pukul ${jam} WIB`;
+}
+function setStatus(msg, err){
+  const s = document.getElementById("status");
+  s.style.display = SHOW_STATUS ? "block" : "none";
+  s.textContent = msg; s.classList.toggle("err", !!err);
+}
+
+let hasData = false;
+async function load(){
+  if (!SHEET_ID){ render(DEMO); setStatus("Mode contoh — SHEET_ID belum diisi"); return; }
+  try {
+    const pilihan = await fetchTab(CONFIG.TAB_PILIHAN);
+    let info = {};
+    try {
+      (await fetchTab(CONFIG.TAB_INFO)).forEach(r => {
+        const key = (r.kunci || r.key || "").toLowerCase(); if (key) info[key] = r.nilai || r.value || "";
+      });
+    } catch(e){}
+    render({ pilihan, info }); hasData = true;
+    setStatus("Update " + new Date().toLocaleTimeString("id-ID"));
+  } catch(e){
+    if (!hasData) render(DEMO);
+    setStatus("Gagal membaca Sheet: " + e.message, true);
+  }
+}
+load();
+setInterval(load, CONFIG.REFRESH_DETIK * 1000);
+
+/* ---------- Download PNG ---------- */
+if (params.has("clean")) document.body.classList.add("clean");
+const btn = document.getElementById("btnPng");
+btn.addEventListener("click", async () => {
+  const lbl = btn.textContent;
+  btn.disabled = true;
+  try {
+    btn.textContent = "Mengambil data terbaru…";
+    await load();
+    await document.fonts.ready;
+    await new Promise(r => setTimeout(r, 1400));
+    btn.textContent = "Menyimpan PNG…";
+    const url = await htmlToImage.toPng(document.getElementById("stage"), {
+      width: 1920, height: 1080, pixelRatio: 1, cacheBust: true,
+      filter: n => n.id !== "status",
+    });
+    const d = new Date(), z = n => String(n).padStart(2, "0");
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `polling-mekanisme-${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.png`;
+    a.click();
+  } catch (e) {
+    alert("Gagal membuat PNG: " + (e.message || e));
+  } finally {
+    btn.disabled = false; btn.textContent = lbl;
+  }
+});
+</script>
+</body>
+</html>
